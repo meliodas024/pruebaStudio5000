@@ -1,0 +1,33 @@
+<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
+<RSLogix5000Content SchemaRevision="1.0" SoftwareRevision="33.00" TargetName="Routine_Test" TargetType="Routine" ContainsContext="true">
+    <Controller Name="PLC_Sistemas_Col">
+        <Tags>
+            <Tag Name="Boton_Start" TagType="Base" DataType="BOOL"/>
+            <Tag Name="Boton_Stop" TagType="Base" DataType="BOOL"/>
+            <Tag Name="Motor_Principal" TagType="Base" DataType="BOOL"/>
+            <Tag Name="Timer_Falla" TagType="Base" DataType="TIMER"/>
+            <Tag Name="Presion_Tanque" TagType="Base" DataType="REAL"/>
+            <Tag Name="Alarma_Alta_Presion" TagType="Base" DataType="BOOL"/>
+        </Tags>
+        <Routines>
+            <Routine Name="Main_Logic" Type="RLL">
+                <Rung Number="0" Type="N">
+                    <Comment><![CDATA[Arranque con enclavamiento (Lógica estándar)]]></Comment>
+                    <Text><![CDATA[XIC(Boton_Start) XIO(Boton_Stop) BST OTE(Motor_Principal) NXB XIC(Motor_Principal) BND;]]></Text>
+                </Rung>
+                <Rung Number="1" Type="N">
+                    <Comment><![CDATA[Temporizador de seguridad de arranque]]></Comment>
+                    <Text><![CDATA[XIC(Motor_Principal) TON(Timer_Falla, ?, 10000, 0);]]></Text>
+                </Rung>
+                <Rung Number="2" Type="N">
+                    <Comment><![CDATA[Detección de sobrepresión peligrosa]]></Comment>
+                    <Text><![CDATA[GRT(Presion_Tanque, 95.5) OTE(Alarma_Alta_Presion);]]></Text>
+                </Rung>
+                <Rung Number="3" Type="N">
+                    <Comment><![CDATA[Interlock: Si hay alarma, apagar motor de inmediato]]></Comment>
+                    <Text><![CDATA[XIC(Alarma_Alta_Presion) OTU(Motor_Principal);]]></Text>
+                </Rung>
+            </Routine>
+        </Routines>
+    </Controller>
+</RSLogix5000Content>

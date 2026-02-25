@@ -1,0 +1,45 @@
+import { useState } from 'react';
+import { Layout } from './components/layout/Layout';
+import { FileUpload } from './components/FileUpload';
+import { ApiConfig } from './components/ApiConfig';
+import { AnalysisResults } from './components/AnalysisResults';
+import type { StudioFile } from './types';
+
+function App() {
+  const [analyzedFile, setAnalyzedFile] = useState<StudioFile | null>(null);
+
+  const handleReset = () => {
+    setAnalyzedFile(null);
+  };
+
+  return (
+    <Layout>
+      <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
+        <div className="md:col-span-2 space-y-6">
+          {!analyzedFile ? (
+            <FileUpload onUploadComplete={setAnalyzedFile} />
+          ) : (
+            <AnalysisResults onReset={handleReset} />
+          )}
+        </div>
+        <div className="md:col-span-1 space-y-6">
+          <ApiConfig />
+          
+          {/* Instrucciones Breves */}
+          <div className="bg-secondary/20 p-4 rounded-lg border">
+            <h3 className="font-semibold mb-2">¿Cómo funciona?</h3>
+            <ol className="text-sm space-y-2 text-muted-foreground list-decimal list-inside ml-2">
+              <li>Configura tu clave API de IA.</li>
+              <li>Sube tu archivo Studio 5000 (.ACD, .L5X, .RSS).</li>
+              <li>El sistema parseará la estructura del programa.</li>
+              <li>La IA analizará el código en busca de errores, lógica y optimizaciones.</li>
+              <li>Revisa los resultados y descarga el reporte.</li>
+            </ol>
+          </div>
+        </div>
+      </div>
+    </Layout>
+  );
+}
+
+export default App;

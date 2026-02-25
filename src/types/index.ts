@@ -1,0 +1,32 @@
+export interface AnalysisResult {
+  id: string;
+  type: 'logic' | 'error' | 'optimization' | 'security';
+  title: string;
+  description: string;
+  severity: 'high' | 'medium' | 'low' | 'info';
+  snippet?: string;
+  routine?: string;
+  line?: number;
+}
+
+export interface AnalysisSummary {
+  totalIssues: number;
+  criticalIssues: number;
+  warnings: number;
+  optimizations: number;
+  score: number;
+}
+
+export interface MockAnalysisResponse {
+  summary: AnalysisSummary;
+  results: AnalysisResult[];
+}
+
+export interface StudioFile {
+  name: string;
+  size: number;
+  type: string;
+  lastModified: number;
+  status: 'uploading' | 'analyzing' | 'completed' | 'error';
+  progress: number;
+}
