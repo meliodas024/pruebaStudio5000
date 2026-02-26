@@ -7,6 +7,7 @@ import type { StudioFile } from '../types';
 import { delay } from '../data/mockData';
 import { parseL5XFile, L5XParser } from '../services/l5xParser';
 import { analyzeStudio5000Code, hasValidApiKey } from '../services/openRouterService';
+import { analyzeStudio5000CodeWithGemini, hasValidGeminiApiKey } from '../services/geminiService';
 import { getCachedAnalysis, setCachedAnalysis } from '../utils/cache';
 
 interface FileUploadProps {
@@ -35,8 +36,11 @@ export function FileUpload({ onUploadComplete }: FileUploadProps) {
       return;
     }
 
-    if (!hasValidApiKey()) {
-      alert('Por favor configura tu clave API de OpenRouter antes de subir un archivo.');
+    const provider = localStorage.getItem('studio5000_ai_provider') || 'gemini';
+    const hasValidKey = provider === 'gemini' ? hasValidGeminiApiKey() : hasValidApiKey();
+    
+    if (!hasValidKey) {
+      alert(`Por favor configura tu clave API de ${provider === 'gemini' ? 'Gemini' : 'OpenRouter'} antes de subir un archivo.`);
       return;
     }
 
@@ -92,10 +96,17 @@ export function FileUpload({ onUploadComplete }: FileUploadProps) {
         const parser = new L5XParser();
         const analysisText = parser.toAnalysisText(parsedData);
         
-        analysisResults = await analyzeStudio5000Code(
-          analysisText,
-          parsedData.controllerName
-        );
+        if (provider === 'gemini') {
+          analysisResults = await analyzeStudio5000CodeWithGemini(
+            analysisText,
+            parsedData.controllerName
+          );
+        } else {
+          analysisResults = await analyzeStudio5000Code(
+            analysisText,
+            parsedData.controllerName
+          );
+        }
 
         for (let i = 0; i <= 100; i += 10) {
           await delay(200);
@@ -155,7 +166,7 @@ export function FileUpload({ onUploadComplete }: FileUploadProps) {
       <CardHeader>
         <CardTitle>Cargar Código Studio 5000</CardTitle>
         <CardDescription>
-          Sube tu archivo .L5X para análisis con IA (OpenRouter + Qwen3.5-35B-A3B)
+          Sube tu archivo .L5X para análisis con IA (Gemini 2.5 Flash o OpenRouter)
         </CardDescription>
       </CardHeader>
       <CardContent>

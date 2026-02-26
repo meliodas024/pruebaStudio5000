@@ -4,7 +4,9 @@ Aplicación web para análisis automatizado de código Ladder de Allen-Bradley S
 
 ## 🚀 Características
 
-- ✅ **Análisis con IA**: Utiliza OpenRouter con el modelo Qwen3.5-35B-A3B con razonamiento profundo
+- ✅ **Análisis con IA**: Soporta múltiples proveedores:
+  - **Google Gemini 2.5 Flash** (Gratis, 1M tokens de contexto)
+  - **OpenRouter - Qwen3.5-35B-A3B** (Razonamiento profundo, de pago)
 - ✅ **Parseo de archivos L5X**: Extrae y analiza la estructura XML de programas Studio 5000
 - ✅ **Detección de problemas**: Identifica errores críticos, problemas de seguridad, lógica y optimizaciones
 - ✅ **Sistema de caché**: Almacena resultados de análisis previos para evitar re-análisis innecesarios
@@ -14,7 +16,9 @@ Aplicación web para análisis automatizado de código Ladder de Allen-Bradley S
 
 - Node.js (v18 o superior)
 - npm o yarn
-- Clave API de OpenRouter ([obtener aquí](https://openrouter.ai/keys))
+- Clave API de uno de estos proveedores:
+  - **Gemini** (gratis): [obtener aquí](https://aistudio.google.com/app/apikey)
+  - **OpenRouter** (de pago): [obtener aquí](https://openrouter.ai/keys)
 
 ## 🔧 Instalación
 

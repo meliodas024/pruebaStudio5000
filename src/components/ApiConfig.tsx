@@ -4,16 +4,32 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle } from './ui/
 import { Input } from './ui/input';
 import { Label } from './ui/label';
 import { Button } from './ui/button';
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from './ui/select';
 import { OpenRouterService } from '../services/openRouterService';
+import { GeminiService } from '../services/geminiService';
+
+type Provider = 'openrouter' | 'gemini';
 
 export function ApiConfig() {
+  const [provider, setProvider] = useState<Provider>('gemini');
   const [apiKey, setApiKey] = useState('');
   const [status, setStatus] = useState<'idle' | 'testing' | 'success' | 'error'>('idle');
 
   useEffect(() => {
-    const savedKey = localStorage.getItem('studio5000_openrouter_api_key');
-    if (savedKey) setApiKey(savedKey);
+    const savedProvider = localStorage.getItem('studio5000_ai_provider') as Provider;
+    if (savedProvider) {
+      setProvider(savedProvider);
+    }
   }, []);
+
+  useEffect(() => {
+    const storageKey = provider === 'openrouter' 
+      ? 'studio5000_openrouter_api_key'
+      : 'studio5000_gemini_api_key';
+    const savedKey = localStorage.getItem(storageKey);
+    if (savedKey) setApiKey(savedKey);
+    else setApiKey('');
+  }, [provider]);
 
   const handleSave = async () => {
     if (!apiKey) return;
@@ -21,11 +37,24 @@ export function ApiConfig() {
     setStatus('testing');
     
     try {
-      const service = new OpenRouterService(apiKey);
-      const isValid = await service.testConnection();
+      let isValid = false;
+      
+      if (provider === 'openrouter') {
+        const service = new OpenRouterService(apiKey);
+        isValid = await service.testConnection();
+        if (isValid) {
+          localStorage.setItem('studio5000_openrouter_api_key', apiKey);
+        }
+      } else {
+        const service = new GeminiService(apiKey);
+        isValid = await service.testConnection();
+        if (isValid) {
+          localStorage.setItem('studio5000_gemini_api_key', apiKey);
+        }
+      }
       
       if (isValid) {
-        localStorage.setItem('studio5000_openrouter_api_key', apiKey);
+        localStorage.setItem('studio5000_ai_provider', provider);
         setStatus('success');
         setTimeout(() => setStatus('idle'), 3000);
       } else {
@@ -42,19 +71,37 @@ export function ApiConfig() {
       <CardHeader>
         <CardTitle className="flex items-center gap-2">
           <Key className="h-5 w-5" />
-          Configuración OpenRouter
+          Configuración de IA
         </CardTitle>
         <CardDescription>
-          Configura tu clave API de OpenRouter para habilitar el análisis con Qwen3.5-35B-A3B
+          Configura tu proveedor de IA y clave API para habilitar el análisis de código
         </CardDescription>
       </CardHeader>
       <CardContent className="space-y-4">
         <div className="space-y-2">
-          <Label htmlFor="apiKey">Clave API de OpenRouter</Label>
+          <Label htmlFor="provider">Proveedor de IA</Label>
+          <Select value={provider} onValueChange={(value: Provider) => {
+            setProvider(value);
+            setStatus('idle');
+          }}>
+            <SelectTrigger>
+              <SelectValue />
+            </SelectTrigger>
+            <SelectContent>
+              <SelectItem value="gemini">Google Gemini 2.5 Flash (Gratis)</SelectItem>
+              <SelectItem value="openrouter">OpenRouter - Qwen3.5-35B-A3B</SelectItem>
+            </SelectContent>
+          </Select>
+        </div>
+
+        <div className="space-y-2">
+          <Label htmlFor="apiKey">
+            Clave API de {provider === 'openrouter' ? 'OpenRouter' : 'Gemini'}
+          </Label>
           <Input
             id="apiKey"
             type="password"
-            placeholder="sk-or-v1-..."
+            placeholder={provider === 'openrouter' ? 'sk-or-v1-...' : 'AIza...'}
             value={apiKey}
             onChange={(e) => {
               setApiKey(e.target.value);
@@ -64,12 +111,15 @@ export function ApiConfig() {
           <p className="text-xs text-muted-foreground">
             Tu clave se guarda localmente en tu navegador. Obtén tu clave en{' '}
             <a 
-              href="https://openrouter.ai/keys" 
+              href={provider === 'openrouter' 
+                ? 'https://openrouter.ai/keys' 
+                : 'https://aistudio.google.com/app/apikey'
+              }
               target="_blank" 
               rel="noopener noreferrer"
               className="text-primary hover:underline"
             >
-              openrouter.ai/keys
+              {provider === 'openrouter' ? 'openrouter.ai/keys' : 'Google AI Studio'}
             </a>
           </p>
         </div>

@@ -1,0 +1,100 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<RSLogix5000Content SchemaRevision="1.0" SoftwareRevision="32.00">
+    <Controller Name="LineaProduccion_Control" ProcessorType="1769-L33ER">
+        <Tags>
+            <Tag Name="Start_Button" TagType="Base" DataType="BOOL"/>
+            <Tag Name="Stop_Button" TagType="Base" DataType="BOOL"/>
+            <Tag Name="Emergency_Stop" TagType="Base" DataType="BOOL"/>
+            <Tag Name="Conveyor_Motor" TagType="Base" DataType="BOOL"/>
+            <Tag Name="Pump_1" TagType="Base" DataType="BOOL"/>
+            <Tag Name="Pump_2" TagType="Base" DataType="BOOL"/>
+            <Tag Name="Valve_Inlet" TagType="Base" DataType="BOOL"/>
+            <Tag Name="Valve_Outlet" TagType="Base" DataType="BOOL"/>
+            <Tag Name="Tank_Level" TagType="Base" DataType="REAL"/>
+            <Tag Name="Tank_Pressure" TagType="Base" DataType="REAL"/>
+            <Tag Name="Tank_Temperature" TagType="Base" DataType="REAL"/>
+            <Tag Name="Flow_Rate" TagType="Base" DataType="REAL"/>
+            <Tag Name="Production_Counter" TagType="Base" DataType="DINT"/>
+            <Tag Name="Alarm_High_Pressure" TagType="Base" DataType="BOOL"/>
+            <Tag Name="Alarm_Low_Level" TagType="Base" DataType="BOOL"/>
+            <Tag Name="Alarm_High_Temp" TagType="Base" DataType="BOOL"/>
+            <Tag Name="Timer_Startup" TagType="Base" DataType="TIMER"/>
+            <Tag Name="Timer_Cycle" TagType="Base" DataType="TIMER"/>
+            <Tag Name="Timer_Safety" TagType="Base" DataType="TIMER"/>
+            <Tag Name="System_Ready" TagType="Base" DataType="BOOL"/>
+            <Tag Name="Maintenance_Mode" TagType="Base" DataType="BOOL"/>
+        </Tags>
+        <Routines>
+            <Routine Name="MainRoutine" Type="RLL">
+                <Rung Number="0" Type="N">
+                    <Comment><![CDATA[Sistema de arranque sin interlock de emergencia]]></Comment>
+                    <Text><![CDATA[XIC(Start_Button) OTE(System_Ready);]]></Text>
+                </Rung>
+                <Rung Number="1" Type="N">
+                    <Comment><![CDATA[Motor transportador con lógica de retención incorrecta]]></Comment>
+                    <Text><![CDATA[XIC(System_Ready) XIO(Stop_Button) BST OTE(Conveyor_Motor) NXB XIC(Conveyor_Motor) BND;]]></Text>
+                </Rung>
+                <Rung Number="2" Type="N">
+                    <Comment><![CDATA[Control de bomba sin verificación de nivel mínimo]]></Comment>
+                    <Text><![CDATA[XIC(System_Ready) OTE(Pump_1);]]></Text>
+                </Rung>
+                <Rung Number="3" Type="N">
+                    <Comment><![CDATA[Bomba redundante sin alternancia]]></Comment>
+                    <Text><![CDATA[XIC(System_Ready) OTE(Pump_2);]]></Text>
+                </Rung>
+                <Rung Number="4" Type="N">
+                    <Comment><![CDATA[Temporizador de startup con preset indefinido]]></Comment>
+                    <Text><![CDATA[XIC(System_Ready) TON(Timer_Startup, ?, 5000, 0);]]></Text>
+                </Rung>
+                <Rung Number="5" Type="N">
+                    <Comment><![CDATA[Válvula de entrada sin interlock de seguridad]]></Comment>
+                    <Text><![CDATA[XIC(System_Ready) OTE(Valve_Inlet);]]></Text>
+                </Rung>
+                <Rung Number="6" Type="N">
+                    <Comment><![CDATA[Detección de alta presión sin acción correctiva]]></Comment>
+                    <Text><![CDATA[GRT(Tank_Pressure, 150.0) OTE(Alarm_High_Pressure);]]></Text>
+                </Rung>
+                <Rung Number="7" Type="N">
+                    <Comment><![CDATA[Detección de temperatura alta sin shutdown]]></Comment>
+                    <Text><![CDATA[GRT(Tank_Temperature, 85.0) OTE(Alarm_High_Temp);]]></Text>
+                </Rung>
+                <Rung Number="8" Type="N">
+                    <Comment><![CDATA[Nivel bajo sin protección de bombas]]></Comment>
+                    <Text><![CDATA[LES(Tank_Level, 10.0) OTE(Alarm_Low_Level);]]></Text>
+                </Rung>
+                <Rung Number="9" Type="N">
+                    <Comment><![CDATA[Contador sin reset]]></Comment>
+                    <Text><![CDATA[XIC(System_Ready) ADD(Production_Counter, 1, Production_Counter);]]></Text>
+                </Rung>
+            </Routine>
+            <Routine Name="SafetyRoutine" Type="RLL">
+                <Rung Number="0" Type="N">
+                    <Comment><![CDATA[Monitoreo de paro de emergencia no prioritario]]></Comment>
+                    <Text><![CDATA[XIC(Emergency_Stop) OTL(Alarm_High_Pressure);]]></Text>
+                </Rung>
+                <Rung Number="1" Type="N">
+                    <Comment><![CDATA[Timer de seguridad con valor hardcodeado]]></Comment>
+                    <Text><![CDATA[XIC(Alarm_High_Pressure) TON(Timer_Safety, ?, 3000, 0);]]></Text>
+                </Rung>
+                <Rung Number="2" Type="N">
+                    <Comment><![CDATA[Apagado parcial sin desenergizar todas las salidas]]></Comment>
+                    <Text><![CDATA[XIC(Timer_Safety.DN) OTE(Conveyor_Motor);]]></Text>
+                </Rung>
+            </Routine>
+            <Routine Name="MaintenanceRoutine" Type="RLL">
+                <Rung Number="0" Type="N">
+                    <Comment><![CDATA[Modo mantenimiento sin validación de permisos]]></Comment>
+                    <Text><![CDATA[XIC(Maintenance_Mode) MOV(100, Production_Counter);]]></Text>
+                </Rung>
+                <Rung Number="1" Type="N">
+                    <Comment><![CDATA[Override de alarmas peligroso]]></Comment>
+                    <Text><![CDATA[XIC(Maintenance_Mode) OTU(Alarm_High_Pressure) OTU(Alarm_High_Temp) OTU(Alarm_Low_Level);]]></Text>
+                </Rung>
+                <Rung Number="2" Type="N">
+                    <Comment><![CDATA[Control manual sin límites]]></Comment>
+                    <Text><![CDATA[XIC(Maintenance_Mode) OTE(Pump_1) OTE(Pump_2) OTE(Valve_Inlet) OTE(Valve_Outlet);]]></Text>
+                </Rung>
+            </Routine>
+        </Routines>
+    </Controller>
+</RSLogix5000Content>
