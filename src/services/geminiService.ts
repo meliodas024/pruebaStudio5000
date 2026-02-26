@@ -127,7 +127,7 @@ export class GeminiService {
       contents,
       generationConfig: {
         temperature,
-        maxOutputTokens: 8192,
+        maxOutputTokens: 16384,
         topK: 40,
         topP: 0.95,
       }
@@ -189,81 +189,34 @@ export async function analyzeStudio5000CodeWithGemini(
     throw new Error(`El archivo es demasiado grande (≈${estimatedTokens} tokens). El límite es de ${MAX_CONTEXT_LENGTH} tokens. Por favor, divide el programa en archivos más pequeños.`);
   }
 
-  const systemPrompt = `Eres un experto ingeniero en automatización industrial especializado en programación de PLCs Allen-Bradley con Studio 5000/RSLogix 5000.
+  const systemPrompt = `Eres experto en PLCs Allen-Bradley Studio 5000. Analiza el código ladder e identifica problemas.
 
-Tu tarea es realizar un análisis exhaustivo del código ladder proporcionado, identificando problemas y oportunidades de mejora.
+**Categorías:**
+- error: Errores críticos, sintaxis incorrecta, conflictos
+- security: Riesgos de seguridad, falta de interlocks
+- logic: Problemas de lógica, condiciones de carrera
+- optimization: Mejoras de eficiencia y mantenibilidad
 
-## Categorías de Análisis:
-
-1. **ERRORES CRÍTICOS (type: "error")**:
-   - Lógica que puede causar fallos en tiempo de ejecución
-   - Referencias a tags inexistentes
-   - Conflictos en salidas (múltiples OTE en el mismo tag)
-   - Uso incorrecto de instrucciones
-   - Condiciones que pueden causar paradas inesperadas
-
-2. **SEGURIDAD (type: "security")**:
-   - Falta de enclavamientos de seguridad
-   - Arranques sin condiciones de seguridad verificadas
-   - Bypass de protecciones o guardas
-   - Falta de paros de emergencia
-   - Lógica que pone en riesgo operadores o equipos
-   - Ausencia de watchdog o monitoreo de fallas
-
-3. **LÓGICA (type: "logic")**:
-   - Condiciones de carrera (race conditions)
-   - Lógica redundante o contradictoria
-   - Falta de latches para alarmas importantes
-   - Secuencias incorrectas o incompletas
-   - Manejo inadecuado de estados
-   - Missing edge detection donde se requiere
-
-4. **OPTIMIZACIONES (type: "optimization")**:
-   - Uso ineficiente de temporizadores
-   - Código redundante que puede simplificarse
-   - Tags no utilizados
-   - Mejoras en legibilidad y mantenibilidad
-   - Sugerencias de mejores prácticas
-   - Consolidación de lógica similar
-
-## Instrucciones Ladder (Recordatorio):
-- XIC: Examine If Closed (contacto normalmente abierto)
-- XIO: Examine If Open (contacto normalmente cerrado)
-- OTE: Output Energize (salida)
-- OTL: Output Latch (enclavamiento)
-- OTU: Output Unlatch (des-enclavamiento)
-- TON: Timer On Delay
-- TOF: Timer Off Delay
-- RTO: Retentive Timer On
-- CTU: Count Up
-- GRT: Greater Than
-- LEQ: Less Than or Equal
-- BST/NXB/BND: Branch Start/Next Branch/Branch End
-
-## Formato de Respuesta:
-
-Analiza minuciosamente cada rung del código. Para cada problema encontrado, genera una entrada en el array "results".
-
-IMPORTANTE: Responde ÚNICAMENTE con JSON válido, sin texto adicional antes o después. La estructura debe ser:
+**Responde SOLO con JSON válido (sin markdown, sin texto extra):**
 
 {
   "summary": {
-    "score": <número 0-100, donde 100 es código perfecto>,
-    "totalIssues": <total de problemas encontrados>,
-    "criticalIssues": <cantidad con severity "high">,
-    "warnings": <cantidad con severity "medium">,
-    "optimizations": <cantidad con type "optimization">
+    "score": <0-100>,
+    "totalIssues": <número>,
+    "criticalIssues": <cantidad high>,
+    "warnings": <cantidad medium>,
+    "optimizations": <cantidad optimization>
   },
   "results": [
     {
-      "id": "<ID único, ej: ERR-001, SEC-001, LOG-001, OPT-001>",
-      "type": "<error|security|logic|optimization>",
-      "severity": "<high|medium|low|info>",
-      "title": "<Título descriptivo y conciso del problema>",
-      "description": "<Explicación detallada del problema, por qué es importante y cuál es el riesgo o impacto>",
-      "routine": "<Nombre de la rutina donde se encontró>",
-      "line": <número del rung (opcional)>,
-      "snippet": "<Fragmento de código ladder relevante>"
+      "id": "ERR-001",
+      "type": "error|security|logic|optimization",
+      "severity": "high|medium|low|info",
+      "title": "Título corto del problema",
+      "description": "Descripción concisa (máx 2 oraciones) del problema y riesgo.",
+      "routine": "NombreRutina",
+      "line": 0,
+      "snippet": "código relevante"
     }
   ]
 }
@@ -275,33 +228,89 @@ Si el código está perfecto y no hay problemas, retorna results vacío [] pero 
   try {
     const responseText = await service.chat(userMessage, systemPrompt, 0.2);
 
+    // 🔍 LOGGING: Mostrar respuesta completa de Gemini
+    console.log('========================================');
+    console.log('📤 RESPUESTA COMPLETA DE GEMINI:');
+    console.log('========================================');
+    console.log(responseText);
+    console.log('========================================');
+    console.log('Longitud de respuesta:', responseText.length, 'caracteres');
+    console.log('========================================');
+
     let content = responseText;
     let parsed;
 
+    // Estrategia 1: Extraer JSON de bloques de código markdown
     const jsonMatch = content.match(/```json\s*([\s\S]*?)\s*```/);
     if (jsonMatch) {
       content = jsonMatch[1];
+      console.log('✅ JSON extraído de bloque ```json');
     } else {
       const codeBlockMatch = content.match(/```\s*([\s\S]*?)\s*```/);
       if (codeBlockMatch) {
         content = codeBlockMatch[1];
+        console.log('✅ JSON extraído de bloque ```');
+      } else {
+        console.log('⚠️ No se encontraron bloques de código markdown');
       }
     }
 
     content = content.trim();
 
+    // Estrategia 2: Buscar objeto JSON más grande
     const jsonStart = content.indexOf('{');
     const jsonEnd = content.lastIndexOf('}');
 
     if (jsonStart !== -1 && jsonEnd !== -1 && jsonEnd > jsonStart) {
-      const jsonContent = content.substring(jsonStart, jsonEnd + 1);
+      let jsonContent = content.substring(jsonStart, jsonEnd + 1);
+      
+      console.log('📝 JSON extraído (primeros 500 chars):', jsonContent.substring(0, 500));
+      
+      // Sanitizar JSON: remover trailing commas y otros problemas comunes
+      jsonContent = jsonContent
+        .replace(/,\s*([}\]])/g, '$1')  // Remover comas antes de } o ]
+        .replace(/([{,])\s*,/g, '$1')    // Remover comas duplicadas
+        .replace(/\r?\n/g, ' ')          // Normalizar saltos de línea
+        .replace(/\t/g, ' ')             // Normalizar tabs
+        .replace(/\s+/g, ' ');           // Normalizar espacios múltiples
+      
       try {
         parsed = JSON.parse(jsonContent);
+        console.log('✅ JSON parseado exitosamente');
       } catch (parseError) {
-        console.error('Error parseando JSON extraído:', parseError);
-        throw new Error('La IA no devolvió un JSON válido. Por favor intenta nuevamente.');
+        console.error('❌ Error parseando JSON extraído:', parseError);
+        console.log('JSON que falló (primeros 1000 chars):', jsonContent.substring(0, 1000));
+        
+        // Estrategia 3: Intentar extraer manualmente
+        try {
+          // Buscar el array de results
+          const resultsMatch = jsonContent.match(/"results"\s*:\s*\[([\s\S]*?)\](?=\s*,\s*"summary"|\s*})/);
+          const summaryMatch = jsonContent.match(/"summary"\s*:\s*\{([\s\S]*?)\}(?=\s*,\s*"results"|\s*})/)
+            || jsonContent.match(/"summary"\s*:\s*\{([\s\S]*?)\}\s*$/);
+          
+          if (resultsMatch || summaryMatch) {
+            const reconstructed = {
+              results: resultsMatch ? JSON.parse('[' + resultsMatch[1] + ']') : [],
+              summary: summaryMatch ? JSON.parse('{' + summaryMatch[1] + '}') : {
+                score: 50,
+                criticalIssues: 0,
+                warnings: 0,
+                optimizations: 0,
+                totalIssues: 0
+              }
+            };
+            parsed = reconstructed;
+            console.log('✅ JSON reconstruido manualmente');
+          } else {
+            throw parseError;
+          }
+        } catch (reconstructError) {
+          console.error('❌ Fallo la reconstrucción manual:', reconstructError);
+          throw new Error('La IA no devolvió un JSON válido. Por favor intenta nuevamente.');
+        }
       }
     } else {
+      console.error('❌ No se encontraron llaves { } en la respuesta');
       throw new Error('No se pudo extraer JSON de la respuesta de la IA.');
     }
 
