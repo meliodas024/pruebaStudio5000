@@ -5,6 +5,9 @@ import { Button } from './ui/button';
 import { Progress } from './ui/progress';
 import type { StudioFile } from '../types';
 import { delay } from '../data/mockData';
+import { parseL5XFile, L5XParser } from '../services/l5xParser';
+import { analyzeStudio5000Code, hasValidApiKey } from '../services/openRouterService';
+import { getCachedAnalysis, setCachedAnalysis } from '../utils/cache';
 
 interface FileUploadProps {
   onUploadComplete: (file: StudioFile) => void;
@@ -13,8 +16,6 @@ interface FileUploadProps {
 export function FileUpload({ onUploadComplete }: FileUploadProps) {
   const [isDragging, setIsDragging] = useState(false);
   const [currentFile, setCurrentFile] = useState<StudioFile | null>(null);
-
-  const validExtensions = ['.ACD', '.L5X', '.RSS'];
 
   const handleDragOver = (e: React.DragEvent) => {
     e.preventDefault();
@@ -28,8 +29,14 @@ export function FileUpload({ onUploadComplete }: FileUploadProps) {
 
   const processFile = async (file: File) => {
     const ext = file.name.substring(file.name.lastIndexOf('.')).toUpperCase();
-    if (!validExtensions.includes(ext)) {
-      alert('Tipo de archivo no soportado. Por favor sube un archivo .ACD, .L5X, o .RSS');
+    
+    if (ext !== '.L5X') {
+      alert('Por el momento solo se soportan archivos .L5X (formato XML). Los archivos .ACD y .RSS serán soportados en futuras versiones.');
+      return;
+    }
+
+    if (!hasValidApiKey()) {
+      alert('Por favor configura tu clave API de OpenRouter antes de subir un archivo.');
       return;
     }
 
@@ -44,26 +51,82 @@ export function FileUpload({ onUploadComplete }: FileUploadProps) {
 
     setCurrentFile(newFile);
 
-    // Simular carga de archivo
-    for (let i = 0; i <= 100; i += 10) {
-      await delay(200);
-      setCurrentFile(prev => prev ? { ...prev, progress: i } : null);
-    }
+    try {
+      for (let i = 0; i <= 100; i += 20) {
+        await delay(100);
+        setCurrentFile(prev => prev ? { ...prev, progress: i } : null);
+      }
 
-    // Simular análisis inicial (parseo local)
-    setCurrentFile(prev => prev ? { ...prev, status: 'analyzing', progress: 0 } : null);
-    
-    for (let i = 0; i <= 100; i += 5) {
-      await delay(150);
-      setCurrentFile(prev => prev ? { ...prev, progress: i } : null);
-    }
+      setCurrentFile(prev => prev ? { ...prev, status: 'parsing', progress: 0 } : null);
+      
+      const parsedData = await parseL5XFile(file);
+      const fileContent = await file.text();
+      
+      for (let i = 0; i <= 100; i += 25) {
+        await delay(100);
+        setCurrentFile(prev => prev ? { ...prev, progress: i } : null);
+      }
 
-    const completedFile = { ...newFile, status: 'completed' as const, progress: 100 };
-    setCurrentFile(completedFile);
-    
-    // Pequeño delay para mostrar el 100% antes de continuar
-    await delay(500);
-    onUploadComplete(completedFile);
+      const cachedResults = await getCachedAnalysis(file.name, file.size, fileContent);
+      
+      let analysisResults;
+      
+      if (cachedResults) {
+        setCurrentFile(prev => prev ? { 
+          ...prev, 
+          status: 'analyzing', 
+          progress: 100,
+          parsedData 
+        } : null);
+        
+        analysisResults = cachedResults;
+        await delay(500);
+      } else {
+        setCurrentFile(prev => prev ? { 
+          ...prev, 
+          status: 'analyzing', 
+          progress: 0,
+          parsedData 
+        } : null);
+
+        const parser = new L5XParser();
+        const analysisText = parser.toAnalysisText(parsedData);
+        
+        analysisResults = await analyzeStudio5000Code(
+          analysisText,
+          parsedData.controllerName
+        );
+
+        for (let i = 0; i <= 100; i += 10) {
+          await delay(200);
+          setCurrentFile(prev => prev ? { ...prev, progress: i } : null);
+        }
+
+        await setCachedAnalysis(file.name, file.size, fileContent, analysisResults);
+      }
+
+      const completedFile: StudioFile = { 
+        ...newFile, 
+        status: 'completed',
+        progress: 100,
+        parsedData,
+        analysisResults
+      };
+      
+      setCurrentFile(completedFile);
+      await delay(500);
+      onUploadComplete(completedFile);
+      
+    } catch (error) {
+      console.error('Error procesando archivo:', error);
+      setCurrentFile(prev => prev ? {
+        ...prev,
+        status: 'error',
+        error: error instanceof Error ? error.message : 'Error desconocido'
+      } : null);
+      
+      alert(`Error al procesar el archivo: ${error instanceof Error ? error.message : 'Error desconocido'}`);
+    }
   };
 
   const handleDrop = (e: React.DragEvent) => {
@@ -92,7 +155,7 @@ export function FileUpload({ onUploadComplete }: FileUploadProps) {
       <CardHeader>
         <CardTitle>Cargar Código Studio 5000</CardTitle>
         <CardDescription>
-          Sube tu archivo .ACD, .L5X, o .RSS para análisis por IA
+          Sube tu archivo .L5X para análisis con IA (OpenRouter + Qwen3.5-35B-A3B)
         </CardDescription>
       </CardHeader>
       <CardContent>
@@ -112,7 +175,7 @@ export function FileUpload({ onUploadComplete }: FileUploadProps) {
               id="file-upload"
               type="file"
               className="hidden"
-              accept=".ACD,.L5X,.RSS"
+              accept=".L5X,.l5x"
               onChange={handleFileInput}
             />
             <div className="flex flex-col items-center justify-center space-y-4">
@@ -124,7 +187,7 @@ export function FileUpload({ onUploadComplete }: FileUploadProps) {
                   Haz clic o arrastra un archivo aquí
                 </p>
                 <p className="text-sm text-muted-foreground mt-1">
-                  Soporta archivos .ACD, .L5X y .RSS
+                  Solo archivos .L5X (formato XML de Studio 5000)
                 </p>
               </div>
             </div>
@@ -154,22 +217,28 @@ export function FileUpload({ onUploadComplete }: FileUploadProps) {
               <div className="flex justify-between text-sm">
                 <span className="font-medium text-muted-foreground">
                   {currentFile.status === 'uploading' && 'Subiendo archivo...'}
-                  {currentFile.status === 'analyzing' && 'Parseando estructura...'}
-                  {currentFile.status === 'completed' && 'Carga completada'}
+                  {currentFile.status === 'parsing' && 'Parseando estructura XML...'}
+                  {currentFile.status === 'analyzing' && 'Analizando con IA (esto puede tomar un momento)...'}
+                  {currentFile.status === 'completed' && 'Análisis completado'}
+                  {currentFile.status === 'error' && 'Error en el proceso'}
                 </span>
                 <span className="font-medium">{currentFile.progress}%</span>
               </div>
               <Progress value={currentFile.progress} className="h-2" />
             </div>
 
-            <div className="grid grid-cols-3 gap-4 pt-4">
+            <div className="grid grid-cols-4 gap-4 pt-4">
               <div className="flex items-center space-x-2 text-sm">
-                <CheckCircle className={`h-4 w-4 ${currentFile.progress > 0 ? 'text-primary' : 'text-muted-foreground/30'}`} />
-                <span className={currentFile.progress > 0 ? 'text-foreground' : 'text-muted-foreground'}>Carga</span>
+                <CheckCircle className={`h-4 w-4 ${currentFile.status !== 'uploading' ? 'text-primary' : 'text-muted-foreground/30'}`} />
+                <span className={currentFile.status !== 'uploading' ? 'text-foreground' : 'text-muted-foreground'}>Carga</span>
               </div>
               <div className="flex items-center space-x-2 text-sm">
                 <CheckCircle className={`h-4 w-4 ${currentFile.status === 'analyzing' || currentFile.status === 'completed' ? 'text-primary' : 'text-muted-foreground/30'}`} />
                 <span className={currentFile.status === 'analyzing' || currentFile.status === 'completed' ? 'text-foreground' : 'text-muted-foreground'}>Parseo</span>
+              </div>
+              <div className="flex items-center space-x-2 text-sm">
+                <CheckCircle className={`h-4 w-4 ${currentFile.status === 'completed' ? 'text-primary' : 'text-muted-foreground/30'}`} />
+                <span className={currentFile.status === 'completed' ? 'text-foreground' : 'text-muted-foreground'}>Análisis</span>
               </div>
               <div className="flex items-center space-x-2 text-sm">
                 <CheckCircle className={`h-4 w-4 ${currentFile.status === 'completed' ? 'text-primary' : 'text-muted-foreground/30'}`} />

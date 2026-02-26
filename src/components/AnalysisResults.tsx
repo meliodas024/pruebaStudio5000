@@ -4,16 +4,27 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle } from './ui/
 import { Tabs, TabsList, TabsTrigger } from './ui/tabs';
 import { ScrollArea } from './ui/scroll-area';
 import { Button } from './ui/button';
-import { mockAnalysisResults, delay } from '../data/mockData';
-import type { AnalysisResult } from '../types';
+import { delay } from '../data/mockData';
+import type { AnalysisResult, MockAnalysisResponse } from '../types';
 
 interface AnalysisResultsProps {
   onReset: () => void;
+  analysisData: MockAnalysisResponse | null;
 }
 
-export function AnalysisResults({ onReset }: AnalysisResultsProps) {
+export function AnalysisResults({ onReset, analysisData }: AnalysisResultsProps) {
   const [activeTab, setActiveTab] = useState('all');
   const [isExporting, setIsExporting] = useState(false);
+
+  if (!analysisData) {
+    return (
+      <Card className="w-full">
+        <CardContent className="p-8 text-center text-muted-foreground">
+          No hay datos de análisis disponibles.
+        </CardContent>
+      </Card>
+    );
+  }
 
   const getIconForType = (type: string) => {
     switch (type) {
@@ -35,8 +46,8 @@ export function AnalysisResults({ onReset }: AnalysisResultsProps) {
   };
 
   const filterResults = (type: string) => {
-    if (type === 'all') return mockAnalysisResults.results;
-    return mockAnalysisResults.results.filter(r => r.type === type);
+    if (type === 'all') return analysisData.results;
+    return analysisData.results.filter((r: AnalysisResult) => r.type === type);
   };
 
   const handleExport = async () => {
@@ -93,7 +104,7 @@ export function AnalysisResults({ onReset }: AnalysisResultsProps) {
         <div>
           <CardTitle>Resultados del Análisis</CardTitle>
           <CardDescription>
-            Puntuación de Calidad: <span className="text-primary font-bold text-lg">{mockAnalysisResults.summary.score}/100</span>
+            Puntuación de Calidad: <span className="text-primary font-bold text-lg">{analysisData.summary.score}/100</span>
           </CardDescription>
         </div>
         <div className="flex gap-2">
@@ -116,26 +127,26 @@ export function AnalysisResults({ onReset }: AnalysisResultsProps) {
       <CardContent className="flex-1 flex flex-col min-h-0">
         <div className="grid grid-cols-4 gap-4 mb-6">
           <div className="bg-secondary/30 p-4 rounded-lg border text-center">
-            <div className="text-2xl font-bold text-destructive">{mockAnalysisResults.summary.criticalIssues}</div>
+            <div className="text-2xl font-bold text-destructive">{analysisData.summary.criticalIssues}</div>
             <div className="text-xs text-muted-foreground uppercase tracking-wider mt-1">Críticos</div>
           </div>
           <div className="bg-secondary/30 p-4 rounded-lg border text-center">
-            <div className="text-2xl font-bold text-orange-500">{mockAnalysisResults.summary.warnings}</div>
+            <div className="text-2xl font-bold text-orange-500">{analysisData.summary.warnings}</div>
             <div className="text-xs text-muted-foreground uppercase tracking-wider mt-1">Advertencias</div>
           </div>
           <div className="bg-secondary/30 p-4 rounded-lg border text-center">
-            <div className="text-2xl font-bold text-yellow-500">{mockAnalysisResults.summary.optimizations}</div>
+            <div className="text-2xl font-bold text-yellow-500">{analysisData.summary.optimizations}</div>
             <div className="text-xs text-muted-foreground uppercase tracking-wider mt-1">Mejoras</div>
           </div>
           <div className="bg-secondary/30 p-4 rounded-lg border text-center">
-            <div className="text-2xl font-bold">{mockAnalysisResults.summary.totalIssues}</div>
+            <div className="text-2xl font-bold">{analysisData.summary.totalIssues}</div>
             <div className="text-xs text-muted-foreground uppercase tracking-wider mt-1">Total Hallazgos</div>
           </div>
         </div>
 
         <Tabs defaultValue="all" className="flex-1 flex flex-col" onValueChange={setActiveTab}>
           <TabsList className="grid w-full grid-cols-5 mb-4">
-            <TabsTrigger value="all">Todos ({mockAnalysisResults.results.length})</TabsTrigger>
+            <TabsTrigger value="all">Todos ({analysisData.results.length})</TabsTrigger>
             <TabsTrigger value="error">Errores ({filterResults('error').length})</TabsTrigger>
             <TabsTrigger value="security">Seguridad ({filterResults('security').length})</TabsTrigger>
             <TabsTrigger value="logic">Lógica ({filterResults('logic').length})</TabsTrigger>
@@ -144,7 +155,7 @@ export function AnalysisResults({ onReset }: AnalysisResultsProps) {
           
           <ScrollArea className="flex-1 h-[400px] pr-4">
             <div className="space-y-4">
-              {filterResults(activeTab).map(result => (
+              {filterResults(activeTab).map((result: AnalysisResult) => (
                 <ResultCard key={result.id} result={result} />
               ))}
               {filterResults(activeTab).length === 0 && (

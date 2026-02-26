@@ -19,7 +19,10 @@ function App() {
           {!analyzedFile ? (
             <FileUpload onUploadComplete={setAnalyzedFile} />
           ) : (
-            <AnalysisResults onReset={handleReset} />
+            <AnalysisResults 
+              onReset={handleReset} 
+              analysisData={analyzedFile.analysisResults || null}
+            />
           )}
         </div>
         <div className="md:col-span-1 space-y-6">
@@ -29,11 +32,11 @@ function App() {
           <div className="bg-secondary/20 p-4 rounded-lg border">
             <h3 className="font-semibold mb-2">¿Cómo funciona?</h3>
             <ol className="text-sm space-y-2 text-muted-foreground list-decimal list-inside ml-2">
-              <li>Configura tu clave API de IA.</li>
-              <li>Sube tu archivo Studio 5000 (.ACD, .L5X, .RSS).</li>
-              <li>El sistema parseará la estructura del programa.</li>
-              <li>La IA analizará el código en busca de errores, lógica y optimizaciones.</li>
-              <li>Revisa los resultados y descarga el reporte.</li>
+              <li>Configura tu clave API de OpenRouter.</li>
+              <li>Sube tu archivo Studio 5000 (.L5X).</li>
+              <li>El sistema parseará la estructura XML del programa.</li>
+              <li>La IA Qwen3.5-35B-A3B analizará el código con razonamiento profundo.</li>
+              <li>Revisa los resultados: errores, seguridad, lógica y optimizaciones.</li>
             </ol>
           </div>
         </div>

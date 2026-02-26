@@ -4,18 +4,15 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle } from './ui/
 import { Input } from './ui/input';
 import { Label } from './ui/label';
 import { Button } from './ui/button';
-import { delay } from '../data/mockData';
+import { OpenRouterService } from '../services/openRouterService';
 
 export function ApiConfig() {
   const [apiKey, setApiKey] = useState('');
-  const [provider, setProvider] = useState('openai');
   const [status, setStatus] = useState<'idle' | 'testing' | 'success' | 'error'>('idle');
 
   useEffect(() => {
-    const savedKey = localStorage.getItem('studio5000_api_key');
-    const savedProvider = localStorage.getItem('studio5000_api_provider');
+    const savedKey = localStorage.getItem('studio5000_openrouter_api_key');
     if (savedKey) setApiKey(savedKey);
-    if (savedProvider) setProvider(savedProvider);
   }, []);
 
   const handleSave = async () => {
@@ -23,15 +20,19 @@ export function ApiConfig() {
 
     setStatus('testing');
     
-    // Simular validación de API
-    await delay(1500);
-    
-    if (apiKey.length > 10) {
-      localStorage.setItem('studio5000_api_key', apiKey);
-      localStorage.setItem('studio5000_api_provider', provider);
-      setStatus('success');
-      setTimeout(() => setStatus('idle'), 3000);
-    } else {
+    try {
+      const service = new OpenRouterService(apiKey);
+      const isValid = await service.testConnection();
+      
+      if (isValid) {
+        localStorage.setItem('studio5000_openrouter_api_key', apiKey);
+        setStatus('success');
+        setTimeout(() => setStatus('idle'), 3000);
+      } else {
+        setStatus('error');
+      }
+    } catch (error) {
+      console.error('Error al validar API key:', error);
       setStatus('error');
     }
   };
@@ -41,32 +42,19 @@ export function ApiConfig() {
       <CardHeader>
         <CardTitle className="flex items-center gap-2">
           <Key className="h-5 w-5" />
-          Configuración API
+          Configuración OpenRouter
         </CardTitle>
         <CardDescription>
-          Configura tu clave API para habilitar el análisis de IA
+          Configura tu clave API de OpenRouter para habilitar el análisis con Qwen3.5-35B-A3B
         </CardDescription>
       </CardHeader>
       <CardContent className="space-y-4">
         <div className="space-y-2">
-          <Label htmlFor="provider">Proveedor de IA</Label>
-          <select 
-            id="provider"
-            value={provider}
-            onChange={(e) => setProvider(e.target.value)}
-            className="flex h-10 w-full rounded-md border border-input bg-background px-3 py-2 text-sm ring-offset-background file:border-0 file:bg-transparent file:text-sm file:font-medium placeholder:text-muted-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 disabled:cursor-not-allowed disabled:opacity-50"
-          >
-            <option value="openai">OpenAI (GPT-4)</option>
-            <option value="anthropic">Anthropic (Claude 3)</option>
-          </select>
-        </div>
-
-        <div className="space-y-2">
-          <Label htmlFor="apiKey">Clave API</Label>
+          <Label htmlFor="apiKey">Clave API de OpenRouter</Label>
           <Input
             id="apiKey"
             type="password"
-            placeholder="sk-..."
+            placeholder="sk-or-v1-..."
             value={apiKey}
             onChange={(e) => {
               setApiKey(e.target.value);
@@ -74,7 +62,15 @@ export function ApiConfig() {
             }}
           />
           <p className="text-xs text-muted-foreground">
-            Tu clave se guarda localmente en tu navegador
+            Tu clave se guarda localmente en tu navegador. Obtén tu clave en{' '}
+            <a 
+              href="https://openrouter.ai/keys" 
+              target="_blank" 
+              rel="noopener noreferrer"
+              className="text-primary hover:underline"
+            >
+              openrouter.ai/keys
+            </a>
           </p>
         </div>
 

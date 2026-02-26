@@ -27,6 +27,9 @@ export interface StudioFile {
   size: number;
   type: string;
   lastModified: number;
-  status: 'uploading' | 'analyzing' | 'completed' | 'error';
+  status: 'uploading' | 'parsing' | 'analyzing' | 'completed' | 'error';
   progress: number;
+  parsedData?: any;
+  analysisResults?: MockAnalysisResponse;
+  error?: string;
 }
