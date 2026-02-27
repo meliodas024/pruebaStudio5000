@@ -1,99 +1,21 @@
-import type { GeminiRequest, GeminiResponse, GeminiError } from '../types/gemini';
+import { GoogleGenerativeAI } from '@google/generative-ai';
 
-const GEMINI_API_BASE_URL = 'https://generativelanguage.googleapis.com/v1beta/models';
-const MODEL_NAME = 'gemini-2.5-flash';
+const MODEL_NAME = 'gemini-2.0-flash-exp';
 
 export class GeminiService {
-  private apiKey: string;
+  private genAI: GoogleGenerativeAI;
+  private chatSessions: Map<string, any> = new Map();
 
   constructor(apiKey: string) {
-    this.apiKey = apiKey;
-  }
-
-  private async makeRequest(
-    request: GeminiRequest,
-    retries: number = 3
-  ): Promise<GeminiResponse> {
-    let lastError: Error | null = null;
-
-    for (let attempt = 0; attempt < retries; attempt++) {
-      try {
-        const url = `${GEMINI_API_BASE_URL}/${MODEL_NAME}:generateContent?key=${this.apiKey}`;
-        
-        const response = await fetch(url, {
-          method: 'POST',
-          headers: {
-            'Content-Type': 'application/json',
-          },
-          body: JSON.stringify(request),
-        });
-
-        if (!response.ok) {
-          const errorData: GeminiError = await response.json().catch(() => ({
-            error: { 
-              code: response.status, 
-              message: `HTTP ${response.status}: ${response.statusText}`,
-              status: 'UNKNOWN'
-            }
-          }));
-
-          if (response.status === 429) {
-            throw new Error('Límite de solicitudes excedido. Por favor espera un momento e intenta nuevamente.');
-          } else if (response.status === 401 || response.status === 403) {
-            throw new Error('API key inválida. Por favor verifica tu configuración de Gemini.');
-          } else if (response.status === 400) {
-            throw new Error(`Solicitud inválida: ${errorData.error?.message || 'Error desconocido'}`);
-          }
-
-          throw new Error(errorData.error?.message || `Error ${response.status} en la solicitud a Gemini`);
-        }
-
-        return response.json();
-      } catch (error) {
-        lastError = error instanceof Error ? error : new Error('Error desconocido');
-
-        if (attempt < retries - 1 && this.isRetryableError(error)) {
-          const delayMs = Math.min(1000 * Math.pow(2, attempt), 5000);
-          console.log(`Reintentando en ${delayMs}ms... (intento ${attempt + 1}/${retries})`);
-          await new Promise(resolve => setTimeout(resolve, delayMs));
-          continue;
-        }
-
-        throw lastError;
-      }
-    }
-
-    throw lastError || new Error('Error al realizar la solicitud');
-  }
-
-  private isRetryableError(error: unknown): boolean {
-    if (error instanceof Error) {
-      const message = error.message.toLowerCase();
-      return message.includes('network') ||
-        message.includes('fetch') ||
-        message.includes('timeout') ||
-        message.includes('límite de solicitudes');
-    }
-    return false;
+    this.genAI = new GoogleGenerativeAI(apiKey);
   }
 
   async testConnection(): Promise<boolean> {
     try {
-      const request: GeminiRequest = {
-        contents: [
-          {
-            role: 'user',
-            parts: [{ text: 'Responde solo con "OK"' }]
-          }
-        ],
-        generationConfig: {
-          maxOutputTokens: 10,
-          temperature: 0.1,
-        }
-      };
-
-      const response = await this.makeRequest(request);
-      return !!response.candidates && response.candidates.length > 0;
+      const model = this.genAI.getGenerativeModel({ model: MODEL_NAME });
+      const result = await model.generateContent('Responde solo con "OK"');
+      const response = result.response;
+      return !!response.text();
     } catch (error) {
       console.error('Error testing Gemini connection:', error);
       return false;
@@ -103,48 +25,58 @@ export class GeminiService {
   async chat(
     userMessage: string,
     systemPrompt?: string,
-    temperature: number = 0.3
-  ): Promise<string> {
-    const contents: GeminiRequest['contents'] = [];
-
-    if (systemPrompt) {
-      contents.push({
-        role: 'user',
-        parts: [{ text: `Instrucciones del sistema:\n${systemPrompt}\n\nPor favor, sigue estas instrucciones para todas las respuestas.` }]
+    temperature: number = 0.3,
+    sessionId?: string
+  ): Promise<{ text: string; sessionId: string }> {
+    try {
+      const model = this.genAI.getGenerativeModel({
+        model: MODEL_NAME,
+        generationConfig: {
+          temperature,
+          maxOutputTokens: 16384,
+          topK: 40,
+          topP: 0.95,
+        },
+        systemInstruction: systemPrompt,
       });
-      contents.push({
-        role: 'model',
-        parts: [{ text: 'Entendido. Seguiré estas instrucciones.' }]
-      });
-    }
 
-    contents.push({
-      role: 'user',
-      parts: [{ text: userMessage }]
-    });
+      let chat;
+      const newSessionId = sessionId || `session_${Date.now()}_${Math.random().toString(36).substr(2, 9)}`;
 
-    const request: GeminiRequest = {
-      contents,
-      generationConfig: {
-        temperature,
-        maxOutputTokens: 16384,
-        topK: 40,
-        topP: 0.95,
+      if (sessionId && this.chatSessions.has(sessionId)) {
+        // Usar sesión existente para mantener contexto
+        chat = this.chatSessions.get(sessionId);
+      } else {
+        // Crear nueva sesión de chat
+        chat = model.startChat({
+          history: [],
+        });
+        this.chatSessions.set(newSessionId, chat);
       }
-    };
 
-    const response = await this.makeRequest(request);
+      const result = await chat.sendMessage(userMessage);
+      const response = result.response;
+      const text = response.text();
 
-    if (!response.candidates || response.candidates.length === 0) {
-      throw new Error('No se recibió respuesta de Gemini');
+      return {
+        text,
+        sessionId: newSessionId
+      };
+    } catch (error) {
+      console.error('Error en chat con Gemini:', error);
+      if (error instanceof Error) {
+        throw error;
+      }
+      throw new Error('Error desconocido al comunicarse con Gemini');
     }
+  }
 
-    const candidate = response.candidates[0];
-    if (!candidate.content?.parts || candidate.content.parts.length === 0) {
-      throw new Error('Respuesta de Gemini vacía');
-    }
+  clearSession(sessionId: string): void {
+    this.chatSessions.delete(sessionId);
+  }
 
-    return candidate.content.parts[0].text;
+  clearAllSessions(): void {
+    this.chatSessions.clear();
   }
 }
 
@@ -176,8 +108,9 @@ function estimateTokenCount(text: string): number {
 
 export async function analyzeStudio5000CodeWithGemini(
   codeContent: string,
-  controllerName: string
-): Promise<any> {
+  controllerName: string,
+  previousSessionId?: string
+): Promise<{ analysis: any; sessionId: string }> {
   const service = getGeminiService();
 
   if (!service) {
@@ -223,10 +156,13 @@ export async function analyzeStudio5000CodeWithGemini(
 
 Si el código está perfecto y no hay problemas, retorna results vacío [] pero siempre incluye el summary con un score apropiado.`;
 
-  const userMessage = `Analiza el siguiente código de Studio 5000 del controlador "${controllerName}":\n\n${codeContent}`;
+  const userMessage = `Analiza el siguiente código de Studio 5000 del controlador "${controllerName}":
+
+${codeContent}`;
 
   try {
-    const responseText = await service.chat(userMessage, systemPrompt, 0.2);
+    const response = await service.chat(userMessage, systemPrompt, 0.2, previousSessionId);
+    const responseText = response.text;
 
     // 🔍 LOGGING: Mostrar respuesta completa de Gemini
     console.log('========================================');
@@ -322,7 +258,10 @@ Si el código está perfecto y no hay problemas, retorna results vacío [] pero 
       throw new Error('El campo "results" debe ser un array.');
     }
 
-    return parsed;
+    return {
+      analysis: parsed,
+      sessionId: response.sessionId
+    };
   } catch (error) {
     console.error('Error al analizar código con Gemini:', error);
 

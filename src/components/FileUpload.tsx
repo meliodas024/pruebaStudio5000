@@ -96,11 +96,15 @@ export function FileUpload({ onUploadComplete }: FileUploadProps) {
         const parser = new L5XParser();
         const analysisText = parser.toAnalysisText(parsedData);
         
+        let sessionId: string | undefined;
         if (provider === 'gemini') {
-          analysisResults = await analyzeStudio5000CodeWithGemini(
+          const geminiResponse = await analyzeStudio5000CodeWithGemini(
             analysisText,
             parsedData.controllerName
           );
+          analysisResults = geminiResponse.analysis;
+          sessionId = geminiResponse.sessionId;
+          console.log('💾 Session ID guardado:', sessionId);
         } else {
           analysisResults = await analyzeStudio5000Code(
             analysisText,
@@ -114,6 +118,11 @@ export function FileUpload({ onUploadComplete }: FileUploadProps) {
         }
 
         await setCachedAnalysis(file.name, file.size, fileContent, analysisResults);
+        
+        // Guardar sessionId en localStorage para re-análisis futuro
+        if (sessionId) {
+          localStorage.setItem(`studio5000_session_${file.name}`, sessionId);
+        }
       }
 
       const completedFile: StudioFile = { 

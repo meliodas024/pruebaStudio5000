@@ -1,3 +1,11 @@
+export interface CorrectedCode {
+  issueId: string;
+  originalSnippet: string;
+  correctedSnippet: string;
+  explanation: string;
+  applied?: boolean;
+}
+
 export interface AnalysisResult {
   id: string;
   type: 'logic' | 'error' | 'optimization' | 'security';
@@ -7,6 +15,7 @@ export interface AnalysisResult {
   snippet?: string;
   routine?: string;
   line?: number;
+  suggestedFix?: CorrectedCode;
 }
 
 export interface AnalysisSummary {
@@ -22,6 +31,17 @@ export interface MockAnalysisResponse {
   results: AnalysisResult[];
 }
 
+export interface CorrectionSession {
+  sessionId: string;
+  fileName: string;
+  originalFileContent: string;
+  originalAnalysis: MockAnalysisResponse;
+  appliedCorrections: string[];
+  currentFileContent: string;
+  geminiSessionId?: string;
+  timestamp: number;
+}
+
 export interface StudioFile {
   name: string;
   size: number;
@@ -32,4 +52,5 @@ export interface StudioFile {
   parsedData?: any;
   analysisResults?: MockAnalysisResponse;
   error?: string;
+  correctionSession?: CorrectionSession;
 }
