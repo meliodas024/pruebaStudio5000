@@ -5,10 +5,19 @@ Aplicación web para análisis automatizado de código Ladder de Allen-Bradley S
 ## 🚀 Características
 
 - ✅ **Análisis con IA**: Soporta múltiples proveedores:
-  - **Google Gemini 2.5 Flash** (Gratis, 1M tokens de contexto)
+  - **Google Gemini 2.0 Flash** (Gratis, 1M tokens de contexto)
   - **OpenRouter - Qwen3.5-35B-A3B** (Razonamiento profundo, de pago)
 - ✅ **Parseo de archivos L5X**: Extrae y analiza la estructura XML de programas Studio 5000
 - ✅ **Detección de problemas**: Identifica errores críticos, problemas de seguridad, lógica y optimizaciones
+- ✅ **Correcciones automáticas con IA**: 
+  - Genera código corregido para cada problema detectado
+  - Aplica correcciones por item individual, por sección o todas a la vez
+  - Preview visual de cambios con diff viewer
+  - Descarga archivo L5X corregido
+- ✅ **Re-análisis inteligente**: 
+  - Memoria de contexto para comparar mejoras
+  - Análisis incremental solo de partes modificadas
+  - Sistema de sesiones stateful con Gemini SDK
 - ✅ **Sistema de caché**: Almacena resultados de análisis previos para evitar re-análisis innecesarios
 - ✅ **Interfaz moderna**: UI responsive construida con React, TypeScript, TailwindCSS y shadcn/ui
 
@@ -58,6 +67,14 @@ npm run dev
    - Arrastra y suelta un archivo `.L5X` o haz clic para seleccionarlo
    - Espera mientras el sistema parsea y analiza el código
    - Revisa los resultados en las categorías: Errores, Seguridad, Lógica y Optimizaciones
+
+5. **Aplica correcciones automáticas** (solo con Gemini):
+   - Haz clic en "Generar Corrección" en cualquier issue individual
+   - O usa "Generar para [Sección]" para corregir todos los issues de un tipo
+   - O haz clic en "Generar Todas las Correcciones" para corregir todo
+   - Revisa el preview con diff viewer para ver los cambios
+   - Aplica las correcciones que desees
+   - Descarga el archivo L5X corregido con el botón verde
 
 ## 📁 Estructura del Proyecto
 
