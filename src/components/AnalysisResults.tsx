@@ -9,6 +9,7 @@ import { CorrectionPreview } from './CorrectionPreview';
 import type { AnalysisResult, MockAnalysisResponse, CorrectedCode } from '../types';
 import type { ParsedL5X } from '../services/l5xParser';
 import { generateCorrectionForIssue, generateCorrectionsForSection, generateAllCorrections, applyCorrectionsToL5X, downloadCorrectedFile } from '../services/codeCorrector';
+import { reAnalyzeWithContext } from '../services/geminiService';
 
 interface AnalysisResultsProps {
   onReset: () => void;
@@ -26,6 +27,13 @@ export function AnalysisResults({ onReset, analysisData, fileName, fileContent, 
   const [generatingType, setGeneratingType] = useState<'item' | 'section' | 'all' | null>(null);
   const [selectedCorrection, setSelectedCorrection] = useState<CorrectedCode | null>(null);
   const [generationProgress, setGenerationProgress] = useState({ current: 0, total: 0 });
+  const [isReanalyzing, setIsReanalyzing] = useState(false);
+  const [comparisonResult, setComparisonResult] = useState<{
+    originalScore: number;
+    newScore: number;
+    improvement: number;
+    summary: string;
+  } | null>(null);
 
   if (!analysisData) {
     return (
@@ -202,6 +210,60 @@ export function AnalysisResults({ onReset, analysisData, fileName, fileContent, 
     downloadCorrectedFile(fileName, correctedContent);
   };
 
+  const handleReanalyzeWithCorrections = async () => {
+    if (!fileContent || !parsedData || appliedCount === 0) {
+      alert('Debes aplicar al menos una corrección antes de re-analizar');
+      return;
+    }
+
+    if (!analysisData.sessionId) {
+      alert('No hay sesión de análisis disponible para comparar');
+      return;
+    }
+
+    setIsReanalyzing(true);
+    try {
+      // Generar archivo corregido con todas las correcciones aplicadas
+      const appliedCorrections = Array.from(corrections.values()).filter(c => c.applied);
+      const correctedContent = applyCorrectionsToL5X(fileContent, appliedCorrections);
+
+      // Re-analizar usando la función con contexto
+      const contextPrompt = `Compara este código corregido con el análisis anterior.
+Se aplicaron ${appliedCount} correcciones: ${appliedCorrections.map(c => c.issueId).join(', ')}.
+Evalúa la mejora en calidad del código, seguridad y buenas prácticas.
+Proporciona un nuevo score y resume las mejoras logradas.`;
+
+      const result = await reAnalyzeWithContext(
+        correctedContent,
+        parsedData.controllerName,
+        analysisData.sessionId,
+        contextPrompt
+      );
+
+      // El resultado contiene { analysis, sessionId }
+      const analysisResult = result.analysis as MockAnalysisResponse;
+      
+      // Calcular mejora
+      const originalScore = analysisData.summary.score;
+      const newScore = analysisResult.summary.score;
+      const improvement = newScore - originalScore;
+
+      setComparisonResult({
+        originalScore,
+        newScore,
+        improvement,
+        summary: analysisResult.summary.summary || 'Análisis comparativo completado'
+      });
+
+      alert(`✅ Re-análisis completado. Mejora: +${improvement} puntos`);
+    } catch (error) {
+      console.error('Error en re-análisis:', error);
+      alert('Error al re-analizar: ' + (error instanceof Error ? error.message : 'Error desconocido'));
+    } finally {
+      setIsReanalyzing(false);
+    }
+  };
+
   const appliedCount = Array.from(corrections.values()).filter(c => c.applied).length;
   const totalCorrections = corrections.size;
 
@@ -283,15 +345,34 @@ export function AnalysisResults({ onReset, analysisData, fileName, fileContent, 
         </div>
         <div className="flex gap-2">
           {appliedCount > 0 && (
-            <Button 
-              variant="default" 
-              size="sm" 
-              onClick={handleDownloadCorrectedFile}
-              className="flex items-center gap-2 bg-green-600 hover:bg-green-700"
-            >
-              <FileDown className="h-4 w-4" />
-              Descargar Corregido ({appliedCount})
-            </Button>
+            <>
+              <Button 
+                size="sm" 
+                onClick={handleDownloadCorrectedFile}
+                className="flex items-center gap-2 bg-green-600 hover:bg-green-700"
+              >
+                <FileDown className="h-4 w-4" />
+                Descargar Corregido ({appliedCount})
+              </Button>
+              <Button 
+                size="sm" 
+                onClick={handleReanalyzeWithCorrections}
+                disabled={isReanalyzing}
+                className="flex items-center gap-2 bg-purple-600 hover:bg-purple-700"
+              >
+                {isReanalyzing ? (
+                  <>
+                    <RefreshCw className="h-4 w-4 animate-spin" />
+                    Re-analizando...
+                  </>
+                ) : (
+                  <>
+                    <RefreshCw className="h-4 w-4" />
+                    Comparar Original vs Corregido
+                  </>
+                )}
+              </Button>
+            </>
           )}
           <Button variant="outline" size="sm" onClick={onReset}>
             Nuevo Análisis
@@ -329,6 +410,37 @@ export function AnalysisResults({ onReset, analysisData, fileName, fileContent, 
           </div>
         </div>
 
+        {/* Panel de comparación de resultados */}
+        {comparisonResult && (
+          <div className="mb-6 p-6 bg-gradient-to-r from-green-500/10 to-blue-500/10 rounded-lg border-2 border-green-500/30">
+            <h3 className="font-semibold text-lg mb-4 flex items-center gap-2">
+              📊 Resultado de la Comparación
+            </h3>
+            <div className="grid grid-cols-3 gap-6 mb-4">
+              <div className="text-center p-4 bg-background/50 rounded-lg">
+                <p className="text-sm text-muted-foreground mb-2">Score Original</p>
+                <p className="text-3xl font-bold">{comparisonResult.originalScore}/100</p>
+              </div>
+              <div className="text-center p-4 bg-background/50 rounded-lg">
+                <p className="text-sm text-muted-foreground mb-2">Mejora</p>
+                <p className={`text-3xl font-bold ${comparisonResult.improvement >= 0 ? 'text-green-500' : 'text-red-500'}`}>
+                  {comparisonResult.improvement >= 0 ? '+' : ''}{comparisonResult.improvement}
+                </p>
+              </div>
+              <div className="text-center p-4 bg-background/50 rounded-lg">
+                <p className="text-sm text-muted-foreground mb-2">Nuevo Score</p>
+                <p className="text-3xl font-bold text-green-500">
+                  {comparisonResult.newScore}/100
+                </p>
+              </div>
+            </div>
+            <div className="p-4 bg-background/50 rounded-lg">
+              <p className="text-sm text-muted-foreground mb-2">Resumen del Re-análisis:</p>
+              <p className="text-sm">{comparisonResult.summary}</p>
+            </div>
+          </div>
+        )}
+
         {/* Botones de corrección masiva */}
         {parsedData && analysisData.results.length > 0 && (
           <div className="mb-4 p-4 bg-muted/50 rounded-lg border">
@@ -337,6 +449,9 @@ export function AnalysisResults({ onReset, analysisData, fileName, fileContent, 
                 <h3 className="font-medium text-sm">Correcciones Automáticas</h3>
                 <p className="text-xs text-muted-foreground mt-1">
                   {totalCorrections > 0 ? `${totalCorrections} correcciones generadas | ${appliedCount} aplicadas` : 'Genera correcciones con IA para los problemas detectados'}
+                </p>
+                <p className="text-xs text-orange-500 mt-1">
+                  ⚠️ Tier gratuito: 20 requests/día. Cada operación = 1 request.
                 </p>
               </div>
               {isGenerating && (

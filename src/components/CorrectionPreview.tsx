@@ -56,6 +56,28 @@ export function CorrectionPreview({
           </div>
         </div>
 
+        {/* Validation Warnings */}
+        {correction.warnings && correction.warnings.length > 0 && (
+          <div className="px-6 py-4 bg-red-500/10 border-b border-red-500/30">
+            <div className="flex items-start gap-2">
+              <AlertCircle className="h-5 w-5 text-red-500 mt-0.5 flex-shrink-0" />
+              <div>
+                <h3 className="font-medium mb-2 text-red-500">⚠️ Advertencias de Validación</h3>
+                <ul className="space-y-1">
+                  {correction.warnings.map((warning, index) => (
+                    <li key={index} className="text-sm text-red-400">
+                      {warning}
+                    </li>
+                  ))}
+                </ul>
+                <p className="text-xs text-red-400 mt-2">
+                  Esta corrección puede romper el código L5X. Aplícala bajo tu propio riesgo.
+                </p>
+              </div>
+            </div>
+          </div>
+        )}
+
         {/* Toggle View Mode */}
         <div className="px-6 py-3 border-b border-border flex items-center gap-4">
           <span className="text-sm font-medium">Modo de vista:</span>

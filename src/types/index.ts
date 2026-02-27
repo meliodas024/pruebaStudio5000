@@ -4,6 +4,8 @@ export interface CorrectedCode {
   correctedSnippet: string;
   explanation: string;
   applied?: boolean;
+  isValid?: boolean;
+  warnings?: string[];
 }
 
 export interface AnalysisResult {
@@ -27,8 +29,9 @@ export interface AnalysisSummary {
 }
 
 export interface MockAnalysisResponse {
-  summary: AnalysisSummary;
+  summary: AnalysisSummary & { summary?: string };
   results: AnalysisResult[];
+  sessionId?: string;
 }
 
 export interface CorrectionSession {

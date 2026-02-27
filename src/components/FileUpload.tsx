@@ -75,7 +75,8 @@ export function FileUpload({ onUploadComplete, onFileContentLoaded }: FileUpload
         setCurrentFile(prev => prev ? { ...prev, progress: i } : null);
       }
 
-      const cachedResults = await getCachedAnalysis(file.name, file.size, fileContent);
+      // No usar caché con Gemini para garantizar sessionId fresco
+      const cachedResults = provider === 'gemini' ? null : await getCachedAnalysis(file.name, file.size, fileContent);
       
       let analysisResults;
       
@@ -108,6 +109,9 @@ export function FileUpload({ onUploadComplete, onFileContentLoaded }: FileUpload
           );
           analysisResults = geminiResponse.analysis;
           sessionId = geminiResponse.sessionId;
+          
+          // Agregar sessionId al objeto analysisResults para re-análisis
+          analysisResults.sessionId = sessionId;
           console.log('💾 Session ID guardado:', sessionId);
         } else {
           analysisResults = await analyzeStudio5000Code(
