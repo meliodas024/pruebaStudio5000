@@ -11,6 +11,12 @@ interface CachedAnalysis {
   fileHash: string;
   results: MockAnalysisResponse;
   version: string;
+  correctionHistory?: {
+    appliedIssues: string[];
+    correctedContent?: string;
+    reAnalysisScore?: number;
+    sessionId?: string;
+  };
 }
 
 async function hashString(str: string): Promise<string> {
@@ -124,5 +130,64 @@ export function getCacheStats(): { count: number; totalSize: number } {
   } catch (error) {
     console.error('Error al obtener estadísticas de caché:', error);
     return { count: 0, totalSize: 0 };
+  }
+}
+
+/**
+ * Actualiza el historial de correcciones en el caché
+ */
+export async function updateCorrectionHistory(
+  fileContent: string,
+  appliedIssues: string[],
+  correctedContent?: string,
+  reAnalysisScore?: number,
+  sessionId?: string
+): Promise<void> {
+  try {
+    const fileHash = await hashString(fileContent);
+    const cacheKey = `${CACHE_PREFIX}${fileHash}`;
+    
+    const cachedData = localStorage.getItem(cacheKey);
+    if (!cachedData) {
+      console.warn('No se encontró análisis en caché para actualizar');
+      return;
+    }
+
+    const cached: CachedAnalysis = JSON.parse(cachedData);
+    
+    cached.correctionHistory = {
+      appliedIssues,
+      correctedContent,
+      reAnalysisScore,
+      sessionId,
+    };
+
+    localStorage.setItem(cacheKey, JSON.stringify(cached));
+    console.log('✓ Historial de correcciones actualizado en caché');
+  } catch (error) {
+    console.error('Error al actualizar historial de correcciones:', error);
+  }
+}
+
+/**
+ * Obtiene el historial de correcciones del caché
+ */
+export async function getCorrectionHistory(
+  fileContent: string
+): Promise<CachedAnalysis['correctionHistory'] | null> {
+  try {
+    const fileHash = await hashString(fileContent);
+    const cacheKey = `${CACHE_PREFIX}${fileHash}`;
+    
+    const cachedData = localStorage.getItem(cacheKey);
+    if (!cachedData) {
+      return null;
+    }
+
+    const cached: CachedAnalysis = JSON.parse(cachedData);
+    return cached.correctionHistory || null;
+  } catch (error) {
+    console.error('Error al obtener historial de correcciones:', error);
+    return null;
   }
 }
