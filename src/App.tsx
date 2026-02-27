@@ -7,9 +7,11 @@ import type { StudioFile } from './types';
 
 function App() {
   const [analyzedFile, setAnalyzedFile] = useState<StudioFile | null>(null);
+  const [fileContent, setFileContent] = useState<string>('');
 
   const handleReset = () => {
     setAnalyzedFile(null);
+    setFileContent('');
   };
 
   return (
@@ -17,11 +19,19 @@ function App() {
       <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
         <div className="md:col-span-2 space-y-6">
           {!analyzedFile ? (
-            <FileUpload onUploadComplete={setAnalyzedFile} />
+            <FileUpload 
+              onUploadComplete={(file) => {
+                setAnalyzedFile(file);
+              }}
+              onFileContentLoaded={setFileContent}
+            />
           ) : (
             <AnalysisResults 
               onReset={handleReset} 
               analysisData={analyzedFile.analysisResults || null}
+              fileName={analyzedFile.name}
+              fileContent={fileContent}
+              parsedData={analyzedFile.parsedData}
             />
           )}
         </div>

@@ -12,9 +12,10 @@ import { getCachedAnalysis, setCachedAnalysis } from '../utils/cache';
 
 interface FileUploadProps {
   onUploadComplete: (file: StudioFile) => void;
+  onFileContentLoaded?: (content: string) => void;
 }
 
-export function FileUpload({ onUploadComplete }: FileUploadProps) {
+export function FileUpload({ onUploadComplete, onFileContentLoaded }: FileUploadProps) {
   const [isDragging, setIsDragging] = useState(false);
   const [currentFile, setCurrentFile] = useState<StudioFile | null>(null);
 
@@ -65,6 +66,9 @@ export function FileUpload({ onUploadComplete }: FileUploadProps) {
       
       const parsedData = await parseL5XFile(file);
       const fileContent = await file.text();
+      
+      // Pasar contenido del archivo al componente padre
+      onFileContentLoaded?.(fileContent);
       
       for (let i = 0; i <= 100; i += 25) {
         await delay(100);

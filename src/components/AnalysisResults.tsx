@@ -1,20 +1,31 @@
 import { useState } from 'react';
-import { ShieldAlert, AlertTriangle, Lightbulb, Code2, Download } from 'lucide-react';
+import { ShieldAlert, AlertTriangle, Lightbulb, Code2, Download, Wand2, FileDown, RefreshCw, Eye } from 'lucide-react';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from './ui/card';
 import { Tabs, TabsList, TabsTrigger } from './ui/tabs';
 import { ScrollArea } from './ui/scroll-area';
 import { Button } from './ui/button';
 import { delay } from '../data/mockData';
-import type { AnalysisResult, MockAnalysisResponse } from '../types';
+import { CorrectionPreview } from './CorrectionPreview';
+import type { AnalysisResult, MockAnalysisResponse, CorrectedCode } from '../types';
+import type { ParsedL5X } from '../services/l5xParser';
+import { generateCorrectionForIssue, generateCorrectionsForSection, generateAllCorrections, applyCorrectionsToL5X, downloadCorrectedFile } from '../services/codeCorrector';
 
 interface AnalysisResultsProps {
   onReset: () => void;
   analysisData: MockAnalysisResponse | null;
+  fileName?: string;
+  fileContent?: string;
+  parsedData?: ParsedL5X;
 }
 
-export function AnalysisResults({ onReset, analysisData }: AnalysisResultsProps) {
+export function AnalysisResults({ onReset, analysisData, fileName, fileContent, parsedData }: AnalysisResultsProps) {
   const [activeTab, setActiveTab] = useState('all');
   const [isExporting, setIsExporting] = useState(false);
+  const [corrections, setCorrections] = useState<Map<string, CorrectedCode>>(new Map());
+  const [isGenerating, setIsGenerating] = useState(false);
+  const [generatingType, setGeneratingType] = useState<'item' | 'section' | 'all' | null>(null);
+  const [selectedCorrection, setSelectedCorrection] = useState<CorrectedCode | null>(null);
+  const [generationProgress, setGenerationProgress] = useState({ current: 0, total: 0 });
 
   if (!analysisData) {
     return (
@@ -66,7 +77,138 @@ export function AnalysisResults({ onReset, analysisData }: AnalysisResultsProps)
     setIsExporting(false);
   };
 
-  const ResultCard = ({ result }: { result: AnalysisResult }) => (
+  const handleGenerateSingleCorrection = async (result: AnalysisResult) => {
+    if (!parsedData) {
+      alert('No hay datos parseados disponibles');
+      return;
+    }
+
+    setIsGenerating(true);
+    setGeneratingType('item');
+
+    try {
+      const correction = await generateCorrectionForIssue(result, parsedData);
+      setCorrections(prev => new Map(prev).set(result.id, correction));
+      setSelectedCorrection(correction);
+    } catch (error) {
+      console.error('Error generando corrección:', error);
+      alert('Error al generar corrección: ' + (error instanceof Error ? error.message : 'Error desconocido'));
+    } finally {
+      setIsGenerating(false);
+      setGeneratingType(null);
+    }
+  };
+
+  const handleGenerateSectionCorrections = async () => {
+    if (!parsedData) {
+      alert('No hay datos parseados disponibles');
+      return;
+    }
+
+    const filteredResults = filterResults(activeTab);
+    if (filteredResults.length === 0) {
+      alert('No hay issues en esta sección');
+      return;
+    }
+
+    setIsGenerating(true);
+    setGeneratingType('section');
+    setGenerationProgress({ current: 0, total: filteredResults.length });
+
+    try {
+      const type = activeTab as 'error' | 'security' | 'logic' | 'optimization';
+      const newCorrections = await generateCorrectionsForSection(
+        analysisData!.results,
+        type,
+        parsedData,
+        undefined,
+        (current, total) => setGenerationProgress({ current, total })
+      );
+
+      const updatedCorrections = new Map(corrections);
+      newCorrections.forEach(corr => updatedCorrections.set(corr.issueId, corr));
+      setCorrections(updatedCorrections);
+      alert(`✅ ${newCorrections.length} correcciones generadas exitosamente`);
+    } catch (error) {
+      console.error('Error generando correcciones de sección:', error);
+      alert('Error al generar correcciones: ' + (error instanceof Error ? error.message : 'Error desconocido'));
+    } finally {
+      setIsGenerating(false);
+      setGeneratingType(null);
+      setGenerationProgress({ current: 0, total: 0 });
+    }
+  };
+
+  const handleGenerateAllCorrections = async () => {
+    if (!parsedData) {
+      alert('No hay datos parseados disponibles');
+      return;
+    }
+
+    if (!analysisData?.results?.length) {
+      alert('No hay issues para corregir');
+      return;
+    }
+
+    setIsGenerating(true);
+    setGeneratingType('all');
+    setGenerationProgress({ current: 0, total: analysisData.results.length });
+
+    try {
+      const newCorrections = await generateAllCorrections(
+        analysisData.results,
+        parsedData,
+        undefined,
+        (current, total) => setGenerationProgress({ current, total })
+      );
+
+      const updatedCorrections = new Map();
+      newCorrections.forEach(corr => updatedCorrections.set(corr.issueId, corr));
+      setCorrections(updatedCorrections);
+      alert(`✅ ${newCorrections.length} correcciones generadas exitosamente`);
+    } catch (error) {
+      console.error('Error generando todas las correcciones:', error);
+      alert('Error al generar correcciones: ' + (error instanceof Error ? error.message : 'Error desconocido'));
+    } finally {
+      setIsGenerating(false);
+      setGeneratingType(null);
+      setGenerationProgress({ current: 0, total: 0 });
+    }
+  };
+
+  const handleApplyCorrection = (correctionId: string) => {
+    const correction = corrections.get(correctionId);
+    if (!correction) return;
+
+    const updatedCorrections = new Map(corrections);
+    updatedCorrections.set(correctionId, { ...correction, applied: true });
+    setCorrections(updatedCorrections);
+    setSelectedCorrection(null);
+  };
+
+  const handleDownloadCorrectedFile = () => {
+    if (!fileContent || !fileName) {
+      alert('No hay archivo disponible');
+      return;
+    }
+
+    const appliedCorrections = Array.from(corrections.values()).filter(c => c.applied);
+    if (appliedCorrections.length === 0) {
+      alert('No hay correcciones aplicadas para descargar');
+      return;
+    }
+
+    const correctedContent = applyCorrectionsToL5X(fileContent, appliedCorrections);
+    downloadCorrectedFile(fileName, correctedContent);
+  };
+
+  const appliedCount = Array.from(corrections.values()).filter(c => c.applied).length;
+  const totalCorrections = corrections.size;
+
+  const ResultCard = ({ result }: { result: AnalysisResult }) => {
+    const correction = corrections.get(result.id);
+    
+    return (
     <Card className="mb-4 bg-card/50">
       <CardHeader className="pb-3">
         <div className="flex items-start justify-between">
@@ -94,9 +236,41 @@ export function AnalysisResults({ onReset, analysisData }: AnalysisResultsProps)
             {result.snippet}
           </div>
         )}
+        <div className="flex items-center gap-2 pt-2">
+          {!correction ? (
+            <Button
+              size="sm"
+              variant="outline"
+              onClick={() => handleGenerateSingleCorrection(result)}
+              disabled={isGenerating || !parsedData}
+              className="flex items-center gap-2"
+            >
+              <Wand2 className="h-4 w-4" />
+              Generar Corrección
+            </Button>
+          ) : (
+            <>
+              <Button
+                size="sm"
+                variant={correction.applied ? "secondary" : "default"}
+                onClick={() => setSelectedCorrection(correction)}
+                className="flex items-center gap-2"
+              >
+                <Eye className="h-4 w-4" />
+                {correction.applied ? 'Ver Corrección (Aplicada)' : 'Ver Corrección'}
+              </Button>
+              {correction.applied && (
+                <span className="text-xs text-green-600 flex items-center gap-1">
+                  ✓ Aplicada
+                </span>
+              )}
+            </>
+          )}
+        </div>
       </CardContent>
     </Card>
   );
+  };
 
   return (
     <Card className="w-full h-full flex flex-col">
@@ -108,6 +282,17 @@ export function AnalysisResults({ onReset, analysisData }: AnalysisResultsProps)
           </CardDescription>
         </div>
         <div className="flex gap-2">
+          {appliedCount > 0 && (
+            <Button 
+              variant="default" 
+              size="sm" 
+              onClick={handleDownloadCorrectedFile}
+              className="flex items-center gap-2 bg-green-600 hover:bg-green-700"
+            >
+              <FileDown className="h-4 w-4" />
+              Descargar Corregido ({appliedCount})
+            </Button>
+          )}
           <Button variant="outline" size="sm" onClick={onReset}>
             Nuevo Análisis
           </Button>
@@ -144,6 +329,48 @@ export function AnalysisResults({ onReset, analysisData }: AnalysisResultsProps)
           </div>
         </div>
 
+        {/* Botones de corrección masiva */}
+        {parsedData && analysisData.results.length > 0 && (
+          <div className="mb-4 p-4 bg-muted/50 rounded-lg border">
+            <div className="flex items-center justify-between mb-3">
+              <div>
+                <h3 className="font-medium text-sm">Correcciones Automáticas</h3>
+                <p className="text-xs text-muted-foreground mt-1">
+                  {totalCorrections > 0 ? `${totalCorrections} correcciones generadas | ${appliedCount} aplicadas` : 'Genera correcciones con IA para los problemas detectados'}
+                </p>
+              </div>
+              {isGenerating && (
+                <div className="text-sm text-muted-foreground flex items-center gap-2">
+                  <RefreshCw className="h-4 w-4 animate-spin" />
+                  {generationProgress.total > 0 && `${generationProgress.current}/${generationProgress.total}`}
+                </div>
+              )}
+            </div>
+            <div className="flex items-center gap-2">
+              <Button
+                size="sm"
+                variant="outline"
+                onClick={handleGenerateSectionCorrections}
+                disabled={isGenerating || activeTab === 'all' || filterResults(activeTab).length === 0}
+                className="flex items-center gap-2"
+              >
+                <Wand2 className="h-4 w-4" />
+                {generatingType === 'section' ? 'Generando...' : `Generar para ${activeTab === 'error' ? 'Errores' : activeTab === 'security' ? 'Seguridad' : activeTab === 'logic' ? 'Lógica' : 'Optimización'}`}
+              </Button>
+              <Button
+                size="sm"
+                variant="default"
+                onClick={handleGenerateAllCorrections}
+                disabled={isGenerating}
+                className="flex items-center gap-2"
+              >
+                <Wand2 className="h-4 w-4" />
+                {generatingType === 'all' ? 'Generando Todo...' : 'Generar Todas las Correcciones'}
+              </Button>
+            </div>
+          </div>
+        )}
+
         <Tabs defaultValue="all" className="flex-1 flex flex-col" onValueChange={setActiveTab}>
           <TabsList className="grid w-full grid-cols-5 mb-4">
             <TabsTrigger value="all">Todos ({analysisData.results.length})</TabsTrigger>
@@ -167,6 +394,15 @@ export function AnalysisResults({ onReset, analysisData }: AnalysisResultsProps)
           </ScrollArea>
         </Tabs>
       </CardContent>
+
+      {/* Modal de preview de corrección */}
+      {selectedCorrection && (
+        <CorrectionPreview
+          correction={selectedCorrection}
+          onApply={handleApplyCorrection}
+          onClose={() => setSelectedCorrection(null)}
+        />
+      )}
     </Card>
   );
 }
