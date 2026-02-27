@@ -5,7 +5,7 @@ Aplicación web para análisis automatizado de código Ladder de Allen-Bradley S
 ## 🚀 Características
 
 - ✅ **Análisis con IA**: Soporta múltiples proveedores:
-  - **Google Gemini 2.0 Flash** (Gratis, 1M tokens de contexto)
+  - **Google Gemini 1.5 Flash** (Gratis, 1M tokens de contexto)
   - **OpenRouter - Qwen3.5-35B-A3B** (Razonamiento profundo, de pago)
 - ✅ **Parseo de archivos L5X**: Extrae y analiza la estructura XML de programas Studio 5000
 - ✅ **Detección de problemas**: Identifica errores críticos, problemas de seguridad, lógica y optimizaciones
